@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: photo_finder_db
+    environment:
+      POSTGRES_DB: photo_finder
+      POSTGRES_USER: photo_user
+      POSTGRES_PASSWORD: photo_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U photo_user -d photo_finder"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # Redis (optional, for caching and rate limiting)
+  redis:
+    image: redis:7-alpine
+    container_name: photo_finder_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: photo_finder_api
+    environment:
+      # Database
+      DATABASE_URL: postgresql://photo_user:photo_password@postgres:5432/photo_finder
+      
+      # AWS (use your actual credentials or load from .env)
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_S3_BUCKET_NAME: ${AWS_S3_BUCKET_NAME}
+      
+      # JWT
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-your-secret-key-change-in-production}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      JWT_REFRESH_TOKEN_EXPIRE_DAYS: 7
+      
+      # CORS - DigitalOcean Server Configuration
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://152.42.179.159:8000,http://152.42.179.159,http://10.0.2.2:8080,http://192.168.1.0/24
+      
+      # Rate Limiting
+      RATE_LIMIT_PER_MINUTE: 60
+      
+      # File Upload
+      MAX_UPLOAD_SIZE_MB: 20
+      ALLOWED_FILE_TYPES: jpg,jpeg,png,webp
+      
+      # AI Model
+      AI_MODEL_NAME: openai/clip-vit-base-patch32
+      USE_GPU: "false"
+      
+      # FAISS
+      FAISS_INDEX_PATH: ./faiss_index
+      FAISS_INDEX_TYPE: Flat
+      EMBEDDING_DIMENSION: 512
+      
+      # Debug
+      DEBUG: "false"
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app
+      - ./faiss_index:/app/faiss_index
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  app-network:
+    driver: bridge
