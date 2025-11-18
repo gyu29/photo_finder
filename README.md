@@ -243,16 +243,12 @@ Currently supports:
 
 ## 📄 License
 
-(Add your license here)
+LICENSE
 
 ## 👥 Contributors
 
-(Add contributors)
-
-## 🤝 Contributing
-
-(Add contribution guidelines)
 
 ---
 
 Built with ❤️ using Jetpack Compose and Kotlin
+
